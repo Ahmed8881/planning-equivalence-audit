@@ -3,7 +3,8 @@ import pytest
 
 import metric
 import run
-from equiv import check, check_any_order, compare, plan_difference, with_action
+from equiv import (check, check_any_order, compare, plan_difference, same_transitions,
+                   with_action)
 from instances import SMALL
 from pddl import (Task, atoms_well_typed, domain_text, is_subtype, parse_action, parse_domain, parse_problem, read)
 
@@ -103,6 +104,24 @@ def test_plan_difference_can_be_smaller_than_state_difference():
     marked = with_action(REF, marks)
     assert compare(REF, marked, PROBLEMS[0])[0] == "different"
     assert plan_difference(REF, marked, PROBLEMS[0])[0] == "same"
+
+
+def test_plan_difference_accepts_steps_that_change_nothing_in_one_domain():
+    # Boarding twice is idle in the reference and marks a floor in the candidate. Any plan
+    # that does so solves the problem in both domains, so there is no plan difference.
+    marks = act("(:action board :parameters (?f - floor ?p - passenger) :precondition (and"
+                " (lift-at ?f) (origin ?p ?f)) :effect (and (boarded ?p) (above ?f ?f)))")
+    start = parse_problem(TEXTS[0].replace("(:init", "(:init (lift-at f2) (boarded p1)"))
+    assert Task(REF, start).run([("board", "f2", "p1")]) == Task(REF, start).init
+    assert plan_difference(REF, with_action(REF, marks), start)[0] == "same"
+
+
+def test_same_transitions_ignores_step_names_only():
+    board = REF.actions["board"]
+    twice = with_action(REF, board._replace(name="board-again"))
+    assert check(REF, twice, PROBLEMS)["verdict"] == "different"
+    assert same_transitions(REF, twice, PROBLEMS) == "same"
+    assert same_transitions(REF, with_action(REF, TELEPORT), PROBLEMS) == "different"
 
 
 def test_exit_code_behaviour_hides_type_errors_only():

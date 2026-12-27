@@ -68,6 +68,31 @@ def check(reference, candidate, problems, cap=50_000):
     return {"verdict": "same", "capped": capped}
 
 
+def same_transitions(reference, candidate, problems, cap=50_000):
+    """Do both domains lead from state to state in the same way, ignoring step names?
+
+    Returns "same", "different" or "capped". Unloading a plane with `unload-truck` is a
+    difference for `compare`, but not here if `unload-airplane` does the same thing.
+    """
+    capped = False
+    for problem in problems:
+        facts = {}
+        ref, cand = Task(reference, problem, facts), Task(candidate, problem, facts)
+        seen, queue = {ref.init}, deque([ref.init])
+        while queue:
+            state = queue.popleft()
+            reached = set(ref.successors(state).values())
+            if reached != set(cand.successors(state).values()):
+                return "different"
+            new = reached - seen
+            if len(seen) + len(new) > cap:
+                capped = True
+                break
+            seen |= new
+            queue.extend(new)
+    return "capped" if capped else "same"
+
+
 def edit_distance(ref, cand):
     """Atoms and parameter types that differ, once variables are matched by position."""
     names = {v: f"?{i}" for i, (v, _) in enumerate(ref.params)}
@@ -135,7 +160,9 @@ def plan_difference(reference, candidate, problem, cap=20_000):
         a = ref.successors(s) if s is not None else {}
         b = cand.successors(t) if t is not None else {}
         for step in sorted(a.keys() | b.keys()):
-            nxt = (a.get(step), b.get(step))
+            # step(), not a.get(): a step that changes nothing in one domain still works there
+            nxt = (None if s is None else ref.step(s, step),
+                   None if t is None else cand.step(t, step))
             if nxt not in parent:
                 if len(parent) >= cap:
                     capped = True

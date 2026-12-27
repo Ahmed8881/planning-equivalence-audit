@@ -10,7 +10,7 @@ import numpy as np
 
 import data
 import plot
-from equiv import check, check_any_order, plan_difference, with_action
+from equiv import check, check_any_order, plan_difference, same_transitions, with_action
 from metric import metric_rejects_at, top_plans, walks_reject_at
 from mutants import mutants
 from pddl import Action, action_text, domain_text, parse_domain, parse_problem
@@ -116,6 +116,9 @@ def audit_released(item):
             step[0] == action.name for p in problem_texts[:2]
             for plan in top_plans(ref_text, p) for step in plan)
         if truth["verdict"] == "different":
+            own = check(ref, fixed, problems[:2])
+            out["truth_on_paper_problems"] = "capped" if own.get("capped") else own["verdict"]
+            out["transitions"] = same_transitions(ref, fixed, small_first(problems))
             shown = [plan_difference(ref, fixed, p) for p in problems[:2]]
             best = next((s for s in shown if s[0] == "different"), None)
             out["plans_differ_on_own_problems"] = (
@@ -214,6 +217,8 @@ def summarise_released(rows):
         bad = [is_wrong(r) for r in kept]
         out[f"wrong_among_{name}_approved"] = {
             "records": rate(bad, range(len(kept)), [r["records"] for r in kept]),
+            "records_by_action": rate(bad, [(r["domain"], r["action"]) for r in kept],
+                                      [r["records"] for r in kept]),
             "distinct": rate(bad, range(len(kept)))}
     labels = defaultdict(set)
     for r in rows:
@@ -227,6 +232,15 @@ def summarise_released(rows):
     bad = [r for r in ok if is_wrong(r)]
     passes = [np.mean([approved(w, 2, 100) for w in r["walks"]]) for r in bad]
     out["wrong_passed_by_walks"] = rate(passes, range(len(bad)), [r["records"] for r in bad])
+    for name in ("strict", "aligned"):
+        out[f"wrong_caught_by_{name}_metric"] = rate(
+            [r[f"replay_{name}"] != "EqDomain" for r in bad],
+            [(r["domain"], r["action"]) for r in bad], [r["records"] for r in bad])
+        for key in ("truth_on_paper_problems", "transitions"):
+            out[f"wrong_among_{name}_approved"][key] = counts(
+                lambda r: r[key], lambda r: is_wrong(r) and r[f"replay_{name}"] == "EqDomain")
+    for key in ("truth_on_paper_problems", "transitions"):
+        out[f"wrong_by_{key}"] = counts(lambda r: r[key], is_wrong)
     out["wrong_passed_by_aligned_metric"] = rate(
         [r["replay_aligned"] == "EqDomain" for r in bad], range(len(bad)),
         [r["records"] for r in bad])
@@ -258,6 +272,8 @@ def summarise_mutants(rows):
     out = {"mutants": len(rows), "really_different": len(bad),
            "metric": rate([metric(r, 2, 100) for r in bad], cluster),
            "walks": rate([walk(r, 2, 100) for r in bad], cluster), "by_kind": {}, "by_domain": {},
+           # Same resampled actions for both tests, so this is a paired difference.
+           "metric_minus_walks": rate([metric(r, 2, 100) - walk(r, 2, 100) for r in bad], cluster),
            "curve": {}}
     for field in ("kind", "domain"):
         groups = defaultdict(list)
