@@ -148,6 +148,14 @@
     "n": 903.0,
     "clusters": 92
    },
+   "records_by_action": {
+    "rate": 0.2713178294573643,
+    "low": 0.016091252549861736,
+    "high": 0.6250224820143884,
+    "hits": 245.0,
+    "n": 903.0,
+    "clusters": 26
+   },
    "distinct": {
     "rate": 0.75,
     "low": 0.6630434782608695,
@@ -155,6 +163,14 @@
     "hits": 69.0,
     "n": 92.0,
     "clusters": 92
+   },
+   "truth_on_paper_problems": {
+    "different": 238,
+    "same": 7
+   },
+   "transitions": {
+    "different": 238,
+    "same": 7
    }
   },
   "wrong_among_aligned_approved": {
@@ -166,6 +182,14 @@
     "n": 1067.0,
     "clusters": 129
    },
+   "records_by_action": {
+    "rate": 0.3036551077788191,
+    "low": 0.04888685214645407,
+    "high": 0.6261838751509188,
+    "hits": 324.0,
+    "n": 1067.0,
+    "clusters": 28
+   },
    "distinct": {
     "rate": 0.6511627906976745,
     "low": 0.5658914728682171,
@@ -173,6 +197,14 @@
     "hits": 84.0,
     "n": 129.0,
     "clusters": 129
+   },
+   "truth_on_paper_problems": {
+    "different": 317,
+    "same": 7
+   },
+   "transitions": {
+    "different": 317,
+    "same": 7
    }
   },
   "distinct_actions_given_both_labels": 0,
@@ -193,6 +225,31 @@
    "hits": 144.6,
    "n": 951.0,
    "clusters": 202
+  },
+  "wrong_caught_by_strict_metric": {
+   "rate": 0.7423764458464774,
+   "low": 0.3982295430560312,
+   "high": 0.9864263600176914,
+   "hits": 706.0,
+   "n": 951.0,
+   "clusters": 19
+  },
+  "wrong_caught_by_aligned_metric": {
+   "rate": 0.6593059936908517,
+   "low": 0.36094732905240523,
+   "high": 0.9147240965393276,
+   "hits": 627.0,
+   "n": 951.0,
+   "clusters": 19
+  },
+  "wrong_by_truth_on_paper_problems": {
+   "different": 944,
+   "same": 7
+  },
+  "wrong_by_transitions": {
+   "different": 822,
+   "capped": 122,
+   "same": 7
   },
   "wrong_passed_by_aligned_metric": {
    "rate": 0.34069400630914826,
@@ -533,6 +590,14 @@
      "clusters": 3
     }
    }
+  },
+  "metric_minus_walks": {
+   "rate": -0.0058426966292134865,
+   "low": -0.08243911748277787,
+   "high": 0.08596479476015029,
+   "hits": -2.6000000000000014,
+   "n": 445.0,
+   "clusters": 32
   },
   "curve": {
    "1 problems, 1 plans": {
@@ -995,10 +1060,10 @@
    "clusters": 32
   },
   "approved_plans_differ_on_own_problems": {
-   "yes": 41,
-   "unknown": 28,
-   "no": 24
+   "yes": 34,
+   "unknown": 32,
+   "no": 27
   }
  },
- "seconds": 2287
+ "seconds": 267
 }
