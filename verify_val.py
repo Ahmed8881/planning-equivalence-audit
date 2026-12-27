@@ -6,7 +6,7 @@
 The released pipeline trusts VAL's exit code. This builds the VAL commit the
 pipeline pins and records, on real plans, what VAL prints and what it returns.
 It then compares the real binary with the Python validator used in run.py on a
-sample of approved outputs, and asks VAL to confirm every counterexample found.
+sample of approved and rejected outputs, and asks VAL to confirm every counterexample found.
 Needs results/released.json, so run run.py first.
 """
 import json
@@ -21,7 +21,8 @@ from pathlib import Path
 import data
 from equiv import with_action
 from metric import CACHE, top_plans, valid
-from pddl import Task, domain_text, parse_action, parse_domain, parse_problem, read
+from pddl import (Task, atoms_well_typed, domain_text, parse_action, parse_domain, parse_problem,
+                  read)
 
 HERE = Path(__file__).parent
 VAL_COMMIT = "3c7a1f330bdab0ba28a4762bb45c3f06c27fb6d4"
@@ -105,11 +106,13 @@ def main(sample=150):
                                ("lift never moves", illegal))}
     print(json.dumps(demo, indent=1))
 
-    approved = {r["text"]: r for r in data.released() if r["label"] == "EqDomain"}
-    picks = random.Random(0).sample(sorted(approved), min(sample, len(approved)))
+    graded = {label: {r["text"]: r for r in data.released() if r["label"] == label}
+              for label in ("EqDomain", "DifDomain")}
+    picks = [row for rows in graded.values()  # rejected ones too: they give invalid plans
+             for row in random.Random(0).sample([rows[t] for t in sorted(rows)], sample)]
     seen, disagreements = Counter(), []
-    for i, cand_text in enumerate(picks):
-        row = approved[cand_text]
+    for i, row in enumerate(picks):
+        cand_text = row["text"]
         ref_text, problem_texts = refs[row["domain"]]
         for p in problem_texts[:2]:
             plans = top_plans(cand_text, p), top_plans(ref_text, p)
@@ -118,8 +121,10 @@ def main(sample=150):
             for against, plan in ((ref_text, plans[0][0]), (cand_text, plans[1][0])):
                 code, said = run_val(against, p, plan)
                 task = Task(parse_domain(against), parse_problem(p))
-                ours = valid(task, plan, type_errors_pass=True)
-                strict = valid(task, plan, type_errors_pass=False)
+                # VAL refuses a domain whose atoms break the declared types, and so does metric.py
+                readable = atoms_well_typed(task.domain)
+                ours = readable and valid(task, plan, type_errors_pass=True)
+                strict = readable and valid(task, plan, type_errors_pass=False)
                 seen[f"exit {code}, {said}"] += 1
                 if ours != (code == 0) or strict != (said == "Plan valid"):
                     disagreements.append([row["domain"], row["action"], code, said, ours, strict])
