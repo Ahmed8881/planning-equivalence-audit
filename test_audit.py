@@ -2,9 +2,10 @@
 import pytest
 
 import metric
+import run
 from equiv import check, check_any_order, compare, plan_difference, with_action
 from instances import SMALL
-from pddl import (Task, domain_text, is_subtype, parse_action, parse_domain, parse_problem, read)
+from pddl import (Task, atoms_well_typed, domain_text, is_subtype, parse_action, parse_domain, parse_problem, read)
 
 LIFT = """(define (domain miconic) (:requirements :strips :typing)
  (:types passenger - object floor - object)
@@ -119,11 +120,25 @@ def test_rejection_point(monkeypatch):
     plans = {"ref": [good, good, good], "cand": [good, good, bad]}
     monkeypatch.setattr(metric, "top_plans", lambda d, p, k: plans[d[-4:].strip()][:k])
     monkeypatch.setattr(metric, "parse_domain", lambda text: REF)
+    metric.task_for.cache_clear()
     assert metric.metric_rejects_at(" ref", "cand", goal) == (3, "NewToOriginal")
     plans["cand"] = [good]
     assert metric.metric_rejects_at(" ref", "cand", goal) == (2, "PlanCount")
     plans["cand"] = plans["ref"]
     assert metric.metric_rejects_at(" ref", "cand", goal)[0] is None
+
+
+def test_changed_action_is_found_even_if_the_model_answered_about_another_action(monkeypatch):
+    monkeypatch.setitem(run.REFS, "miconic", (LIFT, TEXTS))
+    row = {"domain": "miconic", "action": "depart", "text": domain_text(with_action(REF, TELEPORT))}
+    assert run.changed_action(row).name == "board"
+
+
+def test_atom_types_are_checked():
+    assert atoms_well_typed(REF)
+    assert not atoms_well_typed(with_action(REF, act(
+        "(:action up :parameters (?f1 - floor ?f2 - passenger) :precondition (lift-at ?f2)"
+        " :effect (lift-at ?f1))")))
 
 
 def test_walks_find_an_obvious_error_and_pass_identical_domains():

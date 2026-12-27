@@ -21,7 +21,6 @@ def compare(reference, candidate, problem, cap=50_000):
         return "same", None, "identical ground actions"
     parent = {ref.init: None}
     queue = deque([ref.init])
-    names = None
     while queue:
         state = queue.popleft()
         a, b = ref.successors(state), cand.successors(state)
@@ -31,14 +30,7 @@ def compare(reference, candidate, problem, cap=50_000):
                 s, step = parent[s]
                 trace.append(step)
             trace.reverse()
-            step, reason = first_difference(a, b)
-            if reason == "different result":
-                names = {bit: fact for fact, bit in facts.items()}
-                diff = a[step] ^ b[step]
-                reason += ": " + ", ".join(
-                    " ".join(names[i]) + (" only in candidate" if b[step] >> i & 1
-                                          else " only in reference")
-                    for i in range(diff.bit_length()) if diff >> i & 1)
+            step, reason = describe_difference(ref, cand, state, a, b)
             return "different", trace + [step], reason
         for step, nxt in a.items():
             if nxt not in parent:
@@ -49,14 +41,19 @@ def compare(reference, candidate, problem, cap=50_000):
     return "same", None, f"{len(parent)} states"
 
 
-def first_difference(a, b):
-    for step in sorted(b.keys() - a.keys()):
+def describe_difference(ref, cand, state, a, b):
+    """Pick one step that differs, preferring one the candidate should not allow."""
+    step = min((s for s in a.keys() | b.keys() if a.get(s) != b.get(s)),
+               key=lambda s: (s in a, s))
+    in_ref, in_cand = ref.step(state, step), cand.step(state, step)
+    if in_ref is None:
         return step, "allowed only in candidate"
-    for step in sorted(a.keys() - b.keys()):
+    if in_cand is None:
         return step, "allowed only in reference"
-    for step in sorted(a):
-        if a[step] != b[step]:
-            return step, "different result"
+    diff = in_ref ^ in_cand
+    return step, "different result: " + ", ".join(
+        f"{' '.join(fact)} only in {'candidate' if in_cand >> bit & 1 else 'reference'}"
+        for fact, bit in ref.facts.items() if diff >> bit & 1)
 
 
 def check(reference, candidate, problems, cap=50_000):
@@ -109,7 +106,7 @@ def check_any_order(reference, action, problems, cap=50_000):
     return first
 
 
-def plan_difference(reference, candidate, problem, cap=100_000):
+def plan_difference(reference, candidate, problem, cap=20_000):
     """Look for a shortest action sequence that solves `problem` in one domain only.
 
     This is the paper's own notion (do the two plan sets agree?) but over all
@@ -133,9 +130,11 @@ def plan_difference(reference, candidate, problem, cap=100_000):
                 p, step = parent[p]
                 trace.append(step)
             return "different", trace[::-1], "reference" if wins[0] else "candidate"
+        if capped:  # only finish checking what is already queued
+            continue
         a = ref.successors(s) if s is not None else {}
         b = cand.successors(t) if t is not None else {}
-        for step in a.keys() | b.keys():
+        for step in sorted(a.keys() | b.keys()):
             nxt = (a.get(step), b.get(step))
             if nxt not in parent:
                 if len(parent) >= cap:

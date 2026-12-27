@@ -5,7 +5,7 @@ grounded with the same fact index can be compared state by state.
 """
 import itertools
 import re
-from collections import namedtuple
+from collections import Counter, defaultdict, namedtuple
 
 Action = namedtuple("Action", "name params pre neg add dele")  # params: ((var, type), ...)
 Domain = namedtuple("Domain", "name types constants predicates actions")
@@ -103,6 +103,20 @@ def is_subtype(types, child, parent):
     return True
 
 
+def atoms_well_typed(domain):
+    """Do all atoms in the actions respect the declared predicate types? VAL insists."""
+    constants = dict(domain.constants)
+    for action in domain.actions.values():
+        types = {**constants, **dict(action.params)}
+        for atom in action.pre | action.neg | action.add | action.dele:
+            wanted = domain.predicates.get(atom[0])
+            if wanted is None or len(wanted) != len(atom) - 1 or not all(
+                    is_subtype(domain.types, types.get(term), t)
+                    for term, t in zip(atom[1:], wanted)):
+                return False
+    return True
+
+
 def ground_atom(atom, binding):
     return (atom[0],) + tuple(binding.get(term, term) for term in atom[1:])
 
@@ -130,6 +144,13 @@ class Task:
                                          for a in action.neg if a[0] not in changing))
                 if static_ok:
                     self.ops[(action.name,) + args] = op
+        # Index each op under its rarest precondition, so a state only looks at few ops.
+        in_init = Counter(atom[0] for atom in problem.init)
+        rarity = {1 << bit: (in_init[atom[0]], bit) for atom, bit in self.facts.items()}
+        self.index = defaultdict(list)
+        for name, op in self.ops.items():
+            bits = list(single_bits(op[0]))
+            self.index[min(bits, key=rarity.get) if bits else 0].append((name, op))
 
     @staticmethod
     def binding(action, args):
@@ -137,24 +158,24 @@ class Task:
 
     def mask(self, atoms):
         bits = 0
-        for atom in atoms:
+        for atom in sorted(atoms):  # sorted, so that every run numbers facts the same way
             bits |= 1 << self.facts.setdefault(atom, len(self.facts))
         return bits
 
     def ground(self, action, args):
         b = self.binding(action, args)
-        return tuple(self.mask(ground_atom(a, b) for a in atoms)
+        return tuple(self.mask([ground_atom(a, b) for a in atoms])
                      for atoms in (action.pre, action.neg, action.add, action.dele))
 
     def applicable(self, state):
-        return [(name, op) for name, op in self.ops.items()
-                if state & op[0] == op[0] and not state & op[1]]
+        return [(name, op) for bit, ops in self.index.items() if state & bit == bit
+                for name, op in ops if state & op[0] == op[0] and not state & op[1]]
 
     def successors(self, state):
         """Next state for each applicable step, leaving out steps that change nothing.
 
-        A step such as "move from a to a" cannot matter in any plan, and the planner
-        drops such steps too, so a domain is not called different because of them.
+        A step such as "move from a to a" cannot help or harm any plan, so a domain is
+        not called different because it allows or forbids such a step.
         """
         results = ((name, apply(state, op)) for name, op in self.applicable(state))
         return {name: result for name, result in results if result != state}
@@ -166,15 +187,28 @@ class Task:
                 and all(is_subtype(self.domain.types, self.objects[arg], ptype)
                         for arg, (_, ptype) in zip(step[1:], action.params)))
 
+    def step(self, state, name):
+        """Next state, or None if the step cannot be applied."""
+        op = self.ops.get(name)
+        if op is None or state & op[0] != op[0] or state & op[1]:
+            return None
+        return apply(state, op)
+
     def run(self, plan):
         """Return the state after `plan`, or None if some step cannot be applied."""
         state = self.init
-        for step in plan:
-            op = self.ops.get(step)
-            if op is None or state & op[0] != op[0] or state & op[1]:
+        for name in plan:
+            state = self.step(state, name)
+            if state is None:
                 return None
-            state = apply(state, op)
         return state
+
+
+def single_bits(mask):
+    while mask:
+        low = mask & -mask
+        yield low
+        mask ^= low
 
 
 def apply(state, op):
