@@ -280,6 +280,8 @@ def summarise_mutants(rows):
 
 
 def show(r):
+    if r is None:  # possible with a small --limit
+        return "no cases"
     return (f"{100 * r['rate']:5.1f}% [{100 * r['low']:.1f}, {100 * r['high']:.1f}]"
             f"  ({r['hits']:.0f}/{r['n']:.0f})")
 
