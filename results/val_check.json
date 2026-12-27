@@ -1,0 +1,26 @@
+{
+ "val_commit": "3c7a1f330bdab0ba28a4762bb45c3f06c27fb6d4",
+ "demo": {
+  "valid plan": {
+   "exit_code": 0,
+   "message": "Plan valid"
+  },
+  "board arguments swapped": {
+   "exit_code": 0,
+   "message": "Bad plan description"
+  },
+  "lift never moves": {
+   "exit_code": 1,
+   "message": "Plan invalid or failed"
+  }
+ },
+ "outputs_sampled": 150,
+ "plans_checked": 600,
+ "val_answers": {
+  "exit 0, Plan valid": 314,
+  "exit 0, Bad plan description": 286
+ },
+ "counterexamples_checked": 202,
+ "counterexamples_not_confirmed": [],
+ "disagreements_with_python_validator": []
+}
